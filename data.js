@@ -76,6 +76,36 @@ function sampleTrips() {
       ]
     },
     {
+      id: 'newyork', name: 'New York', kind: 'big', place: 'New York, United States',
+      lat: 40.7580, lng: -73.9855, start: addDays(today, 45), days: 6, people: 2, cur: 'USD', rate: 1.3, cheap: 20,
+      fares: { transit: 3, taxiBase: 5, taxiKm: 2.5 },
+      budget: { flights: 900, stay: 1100, food: 600, sights: 300, around: 150, other: 200 },
+      points: [
+        { id: 'pn1', pt: 'arrive', name: 'JFK Airport', lat: 40.64295, lng: -73.77937, cat: 'transport', mode: 'transit' },
+        { id: 'pn2', pt: 'stay', name: 'Our hotel, Midtown', lat: 40.75560, lng: -73.98480, cat: 'stay', mode: 'transit' },
+        { id: 'pn3', pt: 'area', name: 'Manhattan', lat: 40.78866, lng: -73.96030, cat: 'see', mode: 'transit' },
+        { id: 'pn4', pt: 'area', name: 'Dumbo, Brooklyn', lat: 40.70291, lng: -73.99012, cat: 'see', mode: 'transit' }
+      ],
+      places: [
+        p('n1', 'JFK Airport', 'transport', 40.64295, -73.77937, 1, '15:00', 0, 'walk', 'Land 15:00'),
+        p('n2', 'Our hotel, Midtown', 'stay', 40.75560, -73.98480, 1, '17:30', 0, 'transit', ''),
+        pick('n3', 'Midtown', 'Los Tacos No. 1', 'eat', 40.75742, -73.98781, 14, 'Standing only, quick'),
+        pick('n4', 'Midtown', 'Toilets, Bryant Park', 'wc', 40.75405, -73.98264, 0, ''),
+        pick('n5', 'Midtown', 'Grand Central Terminal', 'see', 40.75269, -73.97725, 0, ''),
+        pick('n6', 'Midtown', 'Times Square', 'see', 40.75726, -73.98590, 0, 'After dark'),
+        pick('n7', 'Chelsea', 'Chelsea Market', 'eat', 40.74205, -74.00490, 22, 'Food stalls'),
+        pick('n8', 'Chelsea', 'The High Line', 'see', 40.74770, -74.00489, 0, ''),
+        pick('n9', 'Greenwich Village', "Joe's Pizza", 'eat', 40.73057, -74.00209, 8, 'Slice and a drink'),
+        pick('n10', 'Lower East Side', "Katz's Delicatessen", 'eat', 40.72234, -73.98735, 32, 'One pastrami is enough for two'),
+        { ...pick('n11', 'Upper East Side', 'Metropolitan Museum of Art', 'see', 40.77944, -73.96338, 30, 'Half a day'), day: 2, time: '10:00', cost: 60, mode: 'transit' },
+        { ...pick('n12', 'Upper East Side', 'Central Park', 'see', 40.78277, -73.96536, 0, ''), day: 2, time: '14:00' },
+        { ...pick('n13', 'Dumbo', 'Brooklyn Bridge', 'see', 40.70565, -73.99642, 0, 'Walk it towards Brooklyn'), day: 3, time: '10:00', mode: 'transit' },
+        { ...pick('n14', 'Dumbo', "Juliana's Pizza", 'eat', 40.70274, -73.99343, 18, 'Lunch'), day: 3, time: '12:30', cost: 36 }
+      ],
+      spend: [], bookings: [],
+      todo: [{ id: 't1', text: 'Passports', done: true }, { id: 't2', text: 'ESTA travel permit', done: false }, { id: 't3', text: 'Travel insurance', done: false }]
+    },
+    {
       id: 'bath', name: 'Day out in Bath', kind: 'small', place: 'Bath, England',
       lat: 51.3813, lng: -2.3590, start: addDays(today, 20), days: 1, people: 2, cur: 'GBP', rate: 1, cheap: 15,
       fares: { transit: 3, taxiBase: 3.5, taxiKm: 1.8 },
