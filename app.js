@@ -95,7 +95,8 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(trips)); } c
 const ui = { trip: null, tab: 'home', seg: 'days', day: 1, layer: 'day', sel: null, near: [], nearState: '', radius: 700, around: null, point: null, pick: 'all' };
 let me = null, gps = false, watchId = null, guide = null, map, pins, lines, meMark;
 const T = () => trips.find(t => t.id === ui.trip);
-const place = id => T().places.find(p => p.id === id) || ui.near.find(p => p.id === id) || T().points.find(p => p.id === id);
+let sug = [];
+const place = id => T().places.find(p => p.id === id) || ui.near.find(p => p.id === id) || sug.find(p => p.id === id) || T().points.find(p => p.id === id);
 const dayDate = (t, n) => addDays(t.start, n - 1);
 const curDay = t => { const n = daysBetween(t.start, today()) + 1; return n >= 1 && n <= t.days ? n : 0; };
 const stops = (t, n) => t.places.filter(p => p.day === n).sort((a, b) => (a.time || '99').localeCompare(b.time || '99'));
@@ -130,12 +131,14 @@ function whereName() {
   return o !== me ? o.name : gps ? 'you' : 'the demo position';
 }
 const pointPin = p => `<span class="pin sq">${ic(POINT[p.pt].i)}</span>`;
-const pointBar = t => { const o = orig(); return `<div class="picks" role="group" aria-label="Show places around">${atMain() ? '' : `<button data-act="setpoint" data-v="" aria-pressed="${o === me}">${ic('locate')}${gps ? 'Me' : 'Demo position'}</button>`}${t.points.map(p => `<button data-act="setpoint" data-v="${esc(p.id)}" aria-pressed="${o === p}">${ic(POINT[p.pt].i)}<span>${esc(p.name)}</span></button>`).join('')}<button data-act="addpoint">${ic('plus')}Point</button></div>`; };
-/* Direction and distance to every point, closest first, so there is always a way back. */
-function pointList(t) {
-  const from = atMain() ? mainPoint(t) : me, l = [...t.points].sort((a, b) => metres(from, a) - metres(from, b));
-  return `<div class="sec"><div class="head"><h2>Our points</h2><button class="link" data-act="addpoint">${ic('plus')}Add</button></div>${isFar() ? `<p class="mute">You are ${dist(metres(me, from))} from this trip, so we measure from ${esc(from.name)}.</p>` : ''}
-    ${l.map(p => { const d = metres(from, p); return `<button class="row" data-act="place" data-id="${esc(p.id)}">${pointPin(p)}<span class="t"><b>${esc(p.name)}</b><span class="mute">${POINT[p.pt].n}</span></span><span class="amt">${d < 60 ? (from === me ? 'Here' : 'Main point') : `${dist(d)}<br><span class="mute">${compass(bearing(from, p))}</span>`}</span>${d < 60 ? '' : ic('arrow', bearing(from, p))}</button>`; }).join('')}</div>`;
+/* One sideways row: every point with its distance and direction, so there is always a way back. */
+function pointBar(t) {
+  const o = orig(), from = atMain() ? mainPoint(t) : me;
+  const chip = (id, on, icon, name, sub) => `<button data-act="setpoint" data-v="${esc(id)}" aria-pressed="${on}">${icon}<span><b>${esc(name)}</b><small>${sub}</small></span></button>`;
+  return `<div class="picks points" role="group" aria-label="Show places around">${atMain() ? '' : chip('', o === me, ic('locate'), gps ? 'Me' : 'Demo position', 'Where we are')}${t.points.map(p => {
+    const d = metres(from, p);
+    return chip(p.id, o === p, ic(POINT[p.pt].i), p.name, d < 60 ? (from === me ? 'Here' : 'Main point') : `${dist(d)} ${compass(bearing(from, p))}`);
+  }).join('')}<button data-act="addpoint">${ic('plus')}<span><b>Point</b></span></button></div>`;
 }
 const listed = t => t.places.filter(p => p.cat !== 'stay' && p.cat !== 'transport');
 const isClose = p => !p.done && p.cat !== 'stay' && p.cat !== 'transport' && metres(orig(), p) <= CLOSE;
@@ -152,7 +155,7 @@ function areasOf(t, list = listed(t)) {
 /* A new place joins the area of the closest place we already have, if that is close. */
 function guessArea(t, ll) {
   const n = listed(t).filter(p => p.area).sort((a, b) => metres(ll, a) - metres(ll, b))[0];
-  return n && metres(ll, n) < 700 ? n.area : ui.around && metres(ll, ui.around) < 1500 ? ui.around.name : '';
+  return n && metres(ll, n) < 700 ? n.area : ui.around && metres(ll, ui.around) < 1500 ? ui.around.name : orig().pt === 'area' && metres(ll, orig()) < 1500 ? orig().name : '';
 }
 const pickRow = (t, p, from = orig()) => `<button class="row pick${isClose(p) ? ' hot' : ''}${p.done ? ' done' : ''}" data-act="place" data-id="${esc(p.id)}">${pinHtml(p)}<span class="t"><b>${esc(p.name)}</b><span class="mute">${esc([p.day ? 'Day ' + p.day : '', p.note].filter(Boolean).join(', '))}</span></span><span class="amt">${dist(metres(from, p))}<br>${priceTag(t, p)}</span></button>`;
 const pickBar = () => `<div class="picks" role="group" aria-label="Filter our lists">${Object.entries(PICK).map(([k, [n]]) => `<button data-act="pickfilter" data-v="${k}" aria-pressed="${ui.pick === k}">${n}</button>`).join('')}</div>`;
@@ -200,24 +203,28 @@ async function searchPlaces(q, t, w = .4) {
     cat: /restaurant|fast_food|pub|bar/.test(x.type) ? 'eat' : /cafe|bakery/.test(x.type) ? 'coffee' : /hotel|hostel|guest/.test(x.type) ? 'stay' : /station|aerodrome|stop/.test(x.type) ? 'transport' : x.category === 'shop' ? 'shop' : 'see' }));
 }
 let nearReq = 0;
-async function findNear(k) {
-  const id = ++nearReq, at = { ...base() };
-  ui.near = []; ui.nearState = 'load'; ui.sel = null; drawMap();
-  const body = 'data=' + encodeURIComponent(`[out:json][timeout:12];(${NEAR[k].q.map(q => `nwr[${q.replace(/^(\w+)/, '"$1"')}](around:${ui.radius},${at.lat},${at.lng});`).join('')});out center 150;`);
+/* Places of one kind around a spot, nearest first; null when the service does not answer. */
+async function fetchNear(k, at, radius) {
+  const body = 'data=' + encodeURIComponent(`[out:json][timeout:12];(${NEAR[k].q.map(q => `nwr[${q.replace(/^(\w+)/, '"$1"')}](around:${radius},${at.lat},${at.lng});`).join('')});out center 150;`);
   let r;
   for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
     try { r = await getJson(host, { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }); break; } catch { /* try the next one */ }
   }
-  if (id !== nearReq || ui.layer !== k) return;
-  if (!r) { ui.nearState = 'fail'; return drawMap(); }
+  if (!r) return null;
   const seen = new Set();
-  ui.near = r.elements.map(e => {
+  return r.elements.map(e => {
     const g = e.tags || {}, c = e.center || e;
-    return { id: 'n' + e.type[0] + e.id, name: g['name:en'] || g.name || (/wc|cash|transport/.test(k) ? NEAR[k].n : ''), lat: c.lat, lng: c.lon, cat: NEAR[k].c, icon: k, mode: 'walk', near: true, cost: 0, area: '', price: g.fee === 'no' ? 0 : '',
+    return { id: 'n' + e.type[0] + e.id, name: g['name:en'] || g.name || (/wc|cash|transport/.test(k) ? NEAR[k].n : ''), lat: c.lat, lng: c.lon, cat: NEAR[k].c, icon: k, mode: 'walk', near: true, cost: 0, area: '', price: g.fee === 'no' ? 0 : '', known: !!g.wikidata,
       kind: [g.cuisine, g.tourism, g.railway, g.fee === 'no' ? 'free' : ''].filter(Boolean).join(', ').replace(/[_;]/g, m => m === '_' ? ' ' : ', '), hours: g.opening_hours || '' };
   }).filter(p => p.name && p.lat).sort((a, b) => metres(at, a) - metres(at, b))
-    .filter(p => { const key = p.name + p.lat.toFixed(3) + p.lng.toFixed(3); return seen.has(key) ? false : seen.add(key); }).slice(0, 40);
-  ui.nearState = ''; drawMap(true);
+    .filter(p => { const key = p.name + p.lat.toFixed(3) + p.lng.toFixed(3); return seen.has(key) ? false : seen.add(key); });
+}
+async function findNear(k) {
+  const id = ++nearReq, at = { ...base() };
+  ui.near = []; ui.nearState = 'load'; ui.sel = null; drawMap();
+  const r = await fetchNear(k, at, ui.radius);
+  if (id !== nearReq || ui.layer !== k) return;
+  ui.near = (r || []).slice(0, 40); ui.nearState = r ? '' : 'fail'; drawMap(!!r);
 }
 
 /* ---------- map ---------- */
@@ -496,6 +503,27 @@ function formPoint(p, isNew) {
 }
 const pointStop = (p, day, time) => ({ id: uid(), name: p.name, cat: p.cat, lat: p.lat, lng: p.lng, day, time: time || '', cost: 0, mode: 'transit', note: '', done: false, area: '', price: '' });
 let found = [];
+/* Add something around the chosen point: suggestions first, search by name on top. */
+const SUG = ['see', 'eat', 'coffee', 'market', 'wc', 'transport'];
+function sheetAround() {
+  const t = T(), n = whereName(); found = []; sug = [];
+  openSheet('Add around ' + n, `<form id="find" class="inline"><input id="q" type="search" autocomplete="off" enterkeyhint="search" aria-label="Search by name, or paste a Google Maps link" placeholder="Name or Google Maps link"><button class="btn go">Find</button></form>
+    <div class="picks" role="group" aria-label="Suggestions">${SUG.map(k => `<button data-act="suggest" data-v="${k}" aria-pressed="false">${ic(k)}${k === 'see' ? 'Attractions' : NEAR[k].n}</button>`).join('')}</div><div id="found" aria-live="polite"></div>`);
+  $('#sheet').dataset.day = 0; $('#sheet').dataset.point = '';
+  suggest('see');
+}
+let sugReq = 0;
+async function suggest(k) {
+  const id = ++sugReq, t = T(), at = { ...base() }, box = $('#found');
+  document.querySelectorAll('#sheet [data-act=suggest]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k));
+  box.innerHTML = '<p class="mute" style="margin-top:12px">Looking for suggestions…</p>';
+  const r = await fetchNear(k, at, k === 'see' ? 1500 : 800);
+  if (id !== sugReq || !box.isConnected || T() !== t) return;
+  if (!r) { box.innerHTML = `<p style="margin-top:12px">The free places service did not answer.</p><button class="btn sign" style="margin-top:10px" data-act="suggest" data-v="${k}">Try again</button>`; return; }
+  /* Well-known attractions first: the map links those to Wikidata. */
+  sug = r.filter((p, i) => k !== 'see' || r.findIndex(o => o.name === p.name) === i).filter(p => !t.places.some(o => metres(o, p) < 25 && o.cat === p.cat)).sort((a, b) => k === 'see' ? b.known - a.known : 0).slice(0, 25);
+  box.innerHTML = sug.map(p => `<div class="row two-b"><span class="row stop">${pinHtml(p)}<span class="t"><b>${esc(p.name)}</b><span class="mute">${esc([dist(metres(at, p)), p.kind].filter(Boolean).join(', '))}</span></span></span><button class="keep" data-act="keep" data-id="${esc(p.id)}" aria-label="Save ${esc(p.name)} to our lists">${ic('plus')}Save</button></div>`).join('') || '<p style="margin-top:12px">Nothing new found here. Try another type, or search by name.</p>';
+}
 function sheetAdd(day, point) {
   const t = T(); found = [];
   openSheet(point ? 'Add a point' : 'Add a place', `<form id="find"><label class="f" for="q">${point ? 'Airport, hotel, address or area, or a Google Maps link' : 'Name, or a Google Maps link'}<input id="q" type="search" autocomplete="off" enterkeyhint="search"></label><button class="btn go" style="width:100%;margin-top:10px">Find</button></form>
@@ -509,12 +537,15 @@ async function doFind() {
   const g = parseGoogle(q);
   if (g) return useFound(g);
   if (/^https?:/.test(q)) return msg('This is a short link, and only a server can open those. The real module will. Here, open the link in a browser and copy the long address, or search by name.');
-  msg('Searching…');
-  let r; try { r = await searchPlaces(q, t, $('#sheet').dataset.point ? 1.3 : .4); } catch { return msg('The search did not answer. Try again in a moment.'); }
+  sugReq++; msg('Searching…');
+  const near = { ...t, lat: base().lat, lng: base().lng }, at = base();
+  /* Close matches win; look further out only when there are none. */
+  let r; try { r = await searchPlaces(q, near, .4); if (!r.length) { await new Promise(f => setTimeout(f, 1000)); r = await searchPlaces(q, t, 1.3); } } catch { return msg('The search did not answer. Try again in a moment.'); }
   if (!box.isConnected) return;
   if (!r.length) return msg(`Nothing called “${q}” near ${t.place}. Check the spelling, or press and hold the map to drop a pin.`);
-  found = r;
-  box.innerHTML = r.map((x, i) => `<button class="row" data-act="pick" data-i="${i}">${pinHtml(x)}<span class="t"><b>${esc(x.name)}</b><span class="mute">${esc(x.full.split(',').slice(1, 4).join(','))}</span></span>${ic('plus')}</button>`).join('');
+  document.querySelectorAll('#sheet [data-act=suggest]').forEach(b => b.setAttribute('aria-pressed', false));
+  found = r.sort((a, b) => metres(at, a) - metres(at, b));
+  box.innerHTML = r.map((x, i) => `<button class="row" data-act="pick" data-i="${i}">${pinHtml(x)}<span class="t"><b>${esc(x.name)}</b><span class="mute">${esc(dist(metres(at, x)) + ',' + x.full.split(',').slice(1, 4).join(','))}</span></span>${ic('plus')}</button>`).join('');
 }
 function formSpend(s, isNew) {
   const t = T(), curs = { [t.cur]: t.cur, GBP: 'GBP' };
@@ -627,10 +658,8 @@ const quickGrid = () => `<div class="quick">${Object.keys(NEAR).map(k => `<butto
 function screenToday() {
   const t = T(), d = curDay(t);
   if (!d) {
-    const until = daysBetween(today(), t.start), open = t.todo.filter(x => !x.done);
-    return `<div class="next"><div class="sign"><span class="arrow">${ic('flights')}</span><h2>${until > 0 ? (until === 1 ? 'We leave tomorrow' : `${until} days to go`) : 'Trip finished'}</h2><p>${esc(t.place)}</p></div></div>
-      ${pointList(t)}${nearLists(t)}
-      <div class="sec"><h2>Search around ${esc(whereName())}</h2>${quickGrid()}</div>
+    const open = t.todo.filter(x => !x.done);
+    return `${aroundBlock(t)}
       <div class="sec"><h2>${open.length ? 'Still to do' : 'Everything on the list is done'}</h2>${todoRows(t)}</div>${t.bookings.length ? `<div class="sec"><h2>Bookings</h2>${t.bookings.map(bookRow).join('')}</div>` : ''}`;
   }
   const list = stops(t, d), next = list.find(p => !p.done), rest = list.filter(p => !p.done && p !== next);
@@ -639,23 +668,26 @@ function screenToday() {
   return `<div class="next">${next ? `<div class="sign"><span class="arrow">${ic('arrow', bearing(orig(), next))}</span><h2>${esc(next.name)}</h2><p>${esc(next.time ? next.time + ', ' : '')}${dist(m)} ${compass(bearing(orig(), next))}${orig() === me ? '' : ' of ' + esc(orig().name)}${m < 8000 ? `, about ${mins(m * 1.3 / 1000 / 4.6 * 60)} on foot` : ''}</p></div>
       <div class="btns"><button class="btn go" data-act="guide" data-id="${esc(next.id)}">${ic('walk')}Guide me</button><a class="btn" target="_blank" rel="noopener" href="${esc(gNav(next))}">Google Maps</a><button class="btn" data-act="done" data-id="${esc(next.id)}">${ic('check')}Visited</button></div>`
     : `<div class="sign"><span class="arrow">${ic('check')}</span><h2>${list.length ? 'All done for today' : 'Nothing planned today'}</h2><p>See what is around you</p></div>`}</div>
-    ${pointList(t)}${nearLists(t)}
-    <div class="sec"><h2>Search around ${esc(whereName())}</h2>${quickGrid()}</div>
+    ${aroundBlock(t)}
     <div class="sec"><div class="head"><h2>Money today</h2><button class="link" data-act="spend">${ic('plus')}Log spending</button></div><p>${money(spent)} spent today. ${a.left >= 0 ? `${money(a.day)} a day left` : `${money(-a.left)} over`} for food, attractions and getting around.</p></div>
     ${books.length ? `<div class="sec"><h2>Booked for today</h2>${books.map(bookRow).join('')}</div>` : ''}
     <div class="sec"><div class="head"><h2>Later today</h2><button class="link" data-act="daymap" data-day="${d}">${ic('map')}On the map</button></div>${rest.map(stopRow).join('') || '<p class="mute">Nothing else planned.</p>'}</div>`;
 }
 /* The "not lost" part: which area this is, which of our places are close, and the way back. */
-function nearLists(t) {
+function aroundBlock(t) {
   const o = orig(), areas = areasOf(t).filter(a => a.name), a = areas[0], close = listed(t).filter(isClose).sort((x, y) => metres(o, x) - metres(o, y));
   const kinds = [...new Set(close.map(p => p.cat === 'coffee' ? 'eat' : p.cat))], top = [];
   /* One of each kind first, so a toilet is never pushed out by six restaurants. */
   kinds.forEach(k => top.push(close.find(p => (p.cat === 'coffee' ? 'eat' : p.cat) === k)));
   close.forEach(p => { if (top.length < 5 && !top.includes(p)) top.push(p); });
   top.sort((x, y) => metres(o, x) - metres(o, y));
-  return `<div class="sec"><div class="head"><h2>${!a ? 'Our lists' : o !== me ? `Around ${esc(o.name)}` : a.d < 400 ? `You are in ${esc(a.name)}` : `Closest area: ${esc(a.name)}`}</h2><button class="link" data-act="lists">${ic('map')}On the map</button></div>${pointBar(t)}
-    <p class="mute">${close.length ? `${close.length} of our places within 10 minutes' walk` : a ? `Nothing from our lists close by. ${esc(a.name)} is ${dist(a.d)} ${compass(bearing(o, a))}.` : 'Save places before you go and they light up here when you are close.'}</p>
-    ${top.map(p => pickRow(t, p)).join('')}</div>`;
+  const pt = o !== me && o.pt ? o : null;
+  return `<div class="sec tight">${isFar() ? `<p class="mute">You are ${dist(metres(me, mainPoint(t)))} from this trip.</p>` : ''}${pointBar(t)}
+    <div class="head"><h2>${pt ? `Around ${esc(pt.name)}` : a && a.d < 400 ? `You are in ${esc(a.name)}` : `Around ${esc(whereName())}`}</h2>${pt ? `<button class="link" data-act="place" data-id="${esc(pt.id)}">Details</button>` : ''}</div>
+    ${quickGrid()}<button class="btn sign add" data-act="addaround">${ic('plus')}Add places around here</button></div>
+    <div class="sec tight"><div class="head"><h2>Our places here</h2><button class="link" data-act="lists">${ic('map')}On the map</button></div>
+    ${top.map(p => pickRow(t, p)).join('') || `<p class="mute">${a ? `None within 10 minutes' walk. The closest are in ${esc(a.name)}, ${dist(a.d)} ${compass(bearing(o, a))}.` : 'None yet. Add some and they light up here when you are close.'}</p>`}
+    ${close.length > top.length ? `<button class="link" data-act="lists">See all ${close.length} within 10 minutes' walk</button>` : ''}</div>`;
 }
 /* Daily money: what is left of food, attractions and getting around, over the days left. */
 function allowance(t) {
@@ -697,6 +729,8 @@ function screenBudget() {
 }
 
 /* Keep the chosen button of a sideways row in sight. */
+/* Before the trip the countdown sits in the header, to leave the page for the places. */
+const headLine = t => { const u = daysBetween(today(), t.start), d = curDay(t); return d ? `Day ${d} of ${t.days}, ${fmtDate(today())}` : `${fmtDate(t.start)}, ${u > 1 ? u + ' days to go' : u === 1 ? 'we leave tomorrow' : 'finished'}`; };
 const showPressed = row => { const b = row.querySelector('[aria-pressed=true]'); if (b && b.offsetLeft + b.offsetWidth > row.offsetLeft + row.clientWidth) row.scrollLeft = b.offsetLeft - row.offsetLeft - 16; };
 const TABS = { today: ['Today', 'today'], plan: ['Plan', 'plan'], map: ['Map', 'map'], budget: ['Budget', 'wallet'] };
 function render(fit) {
@@ -704,7 +738,7 @@ function render(fit) {
   document.body.className = [tab === 'home' ? 'home' : 'tab-' + tab, guide ? 'guiding' : '', big ? 'big-list' : ''].join(' ');
   $('#guide').hidden = !guide;
   $('#top').innerHTML = tab === 'home' ? '<div><h1>Our trips</h1></div>'
-    : `<button class="icon" style="margin-left:-10px" data-act="home" aria-label="All trips">${ic('back')}</button><div><h1>${esc(t.name)}</h1><p>${curDay(t) ? `Day ${curDay(t)} of ${t.days}, ` : ''}${fmtDate(curDay(t) ? today() : t.start)}</p></div><button class="icon" data-act="edittrip" aria-label="Edit trip">${ic('edit')}</button>`;
+    : `<button class="icon" style="margin-left:-10px" data-act="home" aria-label="All trips">${ic('back')}</button><div><h1>${esc(t.name)}</h1><p>${headLine(t)}</p></div><button class="icon" data-act="edittrip" aria-label="Edit trip">${ic('edit')}</button>`;
   $('#tabs').innerHTML = Object.entries(TABS).map(([k, [n, i]]) => `<button data-act="tab" data-v="${k}"${tab === k ? ' aria-current="page"' : ''}>${ic(i)}${n}</button>`).join('');
   $('#mapbtns').innerHTML = t ? `<button data-act="where" aria-label="Where am I">${ic('locate')}</button>` : '';
   if (tab !== 'map') $('#view').innerHTML = { home: screenHome, today: screenToday, plan: screenPlan, budget: screenBudget }[tab]();
@@ -743,12 +777,13 @@ const act = {
   deltrip: (d, b) => { if (sure(b, 'trip')) { trips = trips.filter(t => t.id !== d.id); save(); location.hash = ''; } },
   seg: d => { ui.seg = d.v; render(); }, day: d => { ui.day = +d.day; ui.layer = 'day'; render(true); },
   daymap: d => { ui.day = +d.day; ui.layer = 'day'; go('map'); }, quick: d => { go('map'); ui.around = null; ui.radius = 700; setLayer(d.v); }, lists: () => { go('map'); setLayer('all'); }, aroundme: () => { ui.around = null; ui.point = null; setLayer(ui.layer); },
+  addaround: sheetAround, suggest: d => suggest(d.v),
   addpoint: () => sheetAdd(0, true), editpoint: d => formPoint(place(d.id)),
   delpoint: (d, b) => { if (T().points.length < 2) return toast('A trip needs at least one point'); if (sure(b, d.id)) { if (ui.point === d.id) ui.point = null; del(T().points, d.id); } },
   setpoint: d => { ui.point = d.v || null; ui.around = null; if (NEAR[ui.layer]) { ui.layer = 'all'; nearReq++; } render(true); },
   aroundpoint: d => { closeSheet(); ui.point = d.v; ui.around = null; go('map'); setLayer('all'); },
   pickfilter: d => { ui.pick = d.v; render(true); }, newarea: formArea, more: d => { const a = areasOf(T()).find(a => a.name === d.v); exploreArea({ name: a.name, lat: a.lat, lng: a.lng }); },
-  keep: d => { const t = T(), p = place(d.id); t.places.push({ id: uid(), name: p.name, cat: p.cat, lat: p.lat, lng: p.lng, day: 0, time: '', cost: 0, mode: 'walk', note: p.kind, done: false, area: ui.around?.name || guessArea(t, p), price: p.price }); save(); drawMap(); toast(`${p.name} saved. Tap it to add the price.`); }, layer: d => setLayer(d.v),
+  keep: (d, b) => { const t = T(), p = place(d.id); t.places.push({ id: uid(), name: p.name, cat: p.cat, lat: p.lat, lng: p.lng, day: 0, time: '', cost: 0, mode: 'walk', note: p.kind, done: false, area: ui.around?.name || guessArea(t, p), price: p.price }); save(); if (b.closest('#sheet')) { b.disabled = true; b.innerHTML = ic('check') + 'Saved'; } render(); toast(`${p.name} saved. Tap it to add the price.`); }, layer: d => setLayer(d.v),
   wider: () => { ui.radius = Math.min(5000, ui.radius * 2); findNear(ui.layer); }, biglist: () => { big = !big; render(); },
   place: d => { const p = place(d.id); if (p && map) map.setView(p, Math.max(map.getZoom(), 15), { animate: false }); sheetPlace(d.id); drawMap(); },
   done: d => { const p = place(d.id); p.done = !p.done; save(); if (d.close) closeSheet(); render(); if (p.done) toast(`${p.name} visited`); },

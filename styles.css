@@ -170,3 +170,22 @@ svg.i{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-widt
 .picks button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .picks svg.i{width:18px;height:18px}
 .sec h3{font-size:15px;font-weight:700;margin-top:12px}
+.sec.tight{padding-top:10px}
+.points button{min-height:52px;padding:0 12px;max-width:230px}
+.points button span b{display:block;font-size:15px;line-height:1.2;overflow:hidden;text-overflow:ellipsis}
+.points button small{display:block;font-size:13px;font-weight:600;line-height:1.2;color:var(--mute)}
+.points [aria-pressed=true] small{color:#d9d6cc}
+.quick{margin-top:4px;gap:6px}
+.quick button{min-height:58px;gap:3px;border-radius:8px}
+.add{width:100%;margin-top:8px}
+.keep:disabled{color:var(--ok)}
+.inline{display:grid;grid-template-columns:1fr auto;gap:8px}
+.inline input{min-height:48px;border:1.5px solid #8a867b;border-radius:8px;padding:9px 12px;font-size:16px;width:100%}
+.next{padding-bottom:12px}
+.next .sign{padding:12px}
+.next .arrow{width:54px;height:54px}
+.next h2{font-size:22px}
+.next .btns{grid-template-columns:repeat(3,1fr)}
+.next .btns>:last-child:nth-child(odd){grid-column:auto}
+.next .btn{padding:6px;font-size:15px;gap:5px}
+.next .btn svg.i{width:18px;height:18px}
